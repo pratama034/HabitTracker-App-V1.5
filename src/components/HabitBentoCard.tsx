@@ -1,10 +1,19 @@
 import * as Haptics from 'expo-haptics';
 import { Check, Clock, Footprints, Plus } from 'lucide-react-native';
 import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  GestureResponderEvent,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { externalStyles } from '../constants/styles';
 import { colors, fonts, radius, shadows, spacing, tabularNums } from '../constants/theme';
 import { HabitLog } from '../types/habit';
+import { formatHabitStatusLabel } from '../utils/formatters';
 
 export type BentoSurface = 'priority' | 'slate' | 'outlined';
 
@@ -14,6 +23,7 @@ interface HabitBentoCardProps {
   surface: BentoSurface;
   tall?: boolean;
   onPress: () => void;
+  onToggleComplete?: () => void;
   onQuickIncrement?: () => void;
 }
 
@@ -23,6 +33,7 @@ export function HabitBentoCard({
   surface,
   tall = false,
   onPress,
+  onToggleComplete,
   onQuickIncrement,
 }: HabitBentoCardProps) {
   const isPriority = surface === 'priority';
@@ -34,11 +45,20 @@ export function HabitBentoCard({
       : 0;
   const progressPercent = Math.round(progressRatio * 100);
 
-  const handleQuickIncrement = () => {
+  const handleQuickIncrement = (e: GestureResponderEvent) => {
+    e.stopPropagation();
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
     onQuickIncrement?.();
+  };
+
+  const handleToggleCheckbox = (e: GestureResponderEvent) => {
+    e.stopPropagation();
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    onToggleComplete?.();
   };
 
   const handleCardPress = () => {
@@ -50,14 +70,15 @@ export function HabitBentoCard({
 
   const primaryTextColor = isPriority ? colors.white : colors.textPrimary;
   const secondaryTextColor = isPriority ? colors.primaryMuted : colors.textSecondary;
+  const statusLabel = formatHabitStatusLabel(habit);
 
   return (
     <Pressable
       onPress={handleCardPress}
       accessibilityRole="button"
-      accessibilityLabel={`${habit.content}, progres ${progressPercent} persen`}
+      accessibilityLabel={`${habit.content}, status ${statusLabel}, progres ${progressPercent} persen`}
       style={({ pressed }) => [
-        styles.card,
+        externalStyles.bentoCardBase,
         surface === 'priority' && styles.cardPriority,
         surface === 'slate' && styles.cardSlate,
         surface === 'outlined' && styles.cardOutlined,
@@ -75,7 +96,12 @@ export function HabitBentoCard({
         </Text>
 
         {habit.log_type === 'check' && !hasQuantitativeStep ? (
-          <View
+          <Pressable
+            onPress={handleToggleCheckbox}
+            hitSlop={10}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: habit.is_completed }}
+            accessibilityLabel={`Tandai ${habit.content} selesai`}
             style={[
               styles.checkCircle,
               habit.is_completed
@@ -94,7 +120,7 @@ export function HabitBentoCard({
                 strokeWidth={2.6}
               />
             ) : null}
-          </View>
+          </Pressable>
         ) : habit.log_type === 'timer' ? (
           <Clock
             size={15}
@@ -153,7 +179,7 @@ export function HabitBentoCard({
           </View>
         ) : (
           <Text style={[styles.statusLine, { color: secondaryTextColor }]}>
-            {habit.is_completed ? 'Tuntas hari ini' : 'Ketuk untuk tandai selesai'}
+            {habit.is_completed ? `${statusLabel} hari ini` : `${statusLabel} • Ketuk tandai`}
           </Text>
         )}
 

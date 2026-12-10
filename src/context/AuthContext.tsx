@@ -10,7 +10,10 @@ interface AuthActionResult {
 interface AuthContextValue {
   session: Session | null;
   user: User | null;
+  isDemoMode: boolean;
+  isLoading: boolean;
   isAuthLoading: boolean;
+  enterDemoMode: () => void;
   signIn: (email: string, password: string) => Promise<AuthActionResult>;
   signUp: (
     fullName: string,
@@ -45,7 +48,8 @@ function mapAuthErrorMessage(rawMessage: string): string {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
-  const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const [isDemoMode, setIsDemoMode] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     let mounted = true;
@@ -55,13 +59,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .then(({ data }) => {
         if (mounted) {
           setSession(data.session ?? null);
-          setIsAuthLoading(false);
+          setIsLoading(false);
         }
       })
       .catch(() => {
         if (mounted) {
           setSession(null);
-          setIsAuthLoading(false);
+          setIsLoading(false);
         }
       });
 
@@ -70,7 +74,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (mounted) {
         setSession(nextSession ?? null);
-        setIsAuthLoading(false);
+        setIsLoading(false);
       }
     });
 
@@ -78,6 +82,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       mounted = false;
       subscription.unsubscribe();
     };
+  }, []);
+
+  const enterDemoMode = useCallback(() => {
+    setIsDemoMode(true);
+    setIsLoading(false);
   }, []);
 
   const signIn = useCallback(async (email: string, password: string): Promise<AuthActionResult> => {
@@ -91,6 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { error: mapAuthErrorMessage(error.message) };
       }
 
+      setIsDemoMode(false);
       return { error: null };
     } catch {
       return { error: 'Tidak dapat terhubung ke server. Periksa koneksi internetmu.' };
@@ -140,6 +150,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    setIsDemoMode(false);
     try {
       await supabase.auth.signOut();
     } finally {
@@ -151,12 +162,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       session,
       user: session?.user ?? null,
-      isAuthLoading,
+      isDemoMode,
+      isLoading,
+      isAuthLoading: isLoading,
+      enterDemoMode,
       signIn,
       signUp,
       signOut,
     }),
-    [session, isAuthLoading, signIn, signUp, signOut]
+    [session, isDemoMode, isLoading, enterDemoMode, signIn, signUp, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

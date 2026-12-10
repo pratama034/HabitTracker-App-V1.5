@@ -77,6 +77,16 @@ export default function AddLogModal() {
     );
   };
 
+  const handleDismissModal = () => {
+    if (router.canDismiss()) {
+      router.dismiss();
+    } else if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)');
+    }
+  };
+
   const handleSave = async () => {
     if (!content.trim() || isSaving) return;
 
@@ -123,7 +133,7 @@ export default function AddLogModal() {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-    router.back();
+    handleDismissModal();
   };
 
   return (
@@ -139,7 +149,7 @@ export default function AddLogModal() {
             <Text style={styles.headerSub}>Tambah cepat kurang dari 5 detik</Text>
           </View>
           <Pressable
-            onPress={() => router.back()}
+            onPress={handleDismissModal}
             style={styles.closeBtn}
             accessibilityRole="button"
             accessibilityLabel="Tutup lembar tambah catatan"

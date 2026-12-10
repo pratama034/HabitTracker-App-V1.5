@@ -10,6 +10,8 @@ import {
 } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import {
+  FlatList,
+  ListRenderItem,
   Platform,
   Pressable,
   RefreshControl,
@@ -24,12 +26,16 @@ import {
   MinimalLoadingState,
   NetworkErrorBanner,
 } from '../../components/NetworkStateBanner';
+import { externalStyles } from '../../constants/styles';
 import { colors, fonts, radius, spacing, tabularNums } from '../../constants/theme';
 import { useHabits } from '../../store/HabitContext';
+import { HabitLog } from '../../types/habit';
 import { addDays, buildWeekDays, getMondayOfWeek } from '../../utils/date';
+import { formatHabitStatusLabel } from '../../utils/formatters';
 import { formatPacePerKm } from '../../utils/geo';
 
-function extractStartHour(timeSlot: string): string {
+function extractStartHour(timeSlot?: string): string {
+  if (!timeSlot) return '09:00';
   const match = timeSlot.match(/\d{2}:\d{2}/);
   return match ? match[0] : '09:00';
 }
@@ -79,7 +85,7 @@ export default function HistoryScreen() {
     setSelectedDate(nextWeek.days[0].date);
   };
 
-  // Filtered & chronologically sorted logs for Vertical Hourly Timeline
+  // Filtered & chronologically sorted logs for FlatList Vertical Hourly Timeline
   const timelineLogs = useMemo(() => {
     return logs
       .filter((item) => {
@@ -90,7 +96,7 @@ export default function HistoryScreen() {
       .sort((a, b) => extractStartHour(a.time_slot).localeCompare(extractStartHour(b.time_slot)));
   }, [logs, selectedDate, selectedPointId]);
 
-  // Dynamic Weekly Performance Comparison Card (PRD F7 — computed via useMemo from real Supabase logs)
+  // Dynamic Weekly Performance Comparison Card (PRD F7 — computed via useMemo)
   const weeklyComparison = useMemo(() => {
     if (selectedPointId === 'all') return null;
 
@@ -182,8 +188,103 @@ export default function HistoryScreen() {
     toggleLogCompleted(logId);
   };
 
-  return (
-    <View style={styles.screen}>
+  const handleOpenDetail = (logId: string) => {
+    router.push({
+      pathname: '/habit/[id]',
+      params: { id: logId, tab: 'ringkasan' },
+    });
+  };
+
+  const renderTimelineItem: ListRenderItem<HabitLog> = ({ item, index }) => {
+    const hourLabel = extractStartHour(item.time_slot);
+    const isLast = index === timelineLogs.length - 1;
+    const statusLabel = formatHabitStatusLabel(item);
+
+    return (
+      <View style={styles.listItemPadding}>
+        <Pressable
+          onPress={() => handleOpenDetail(item.id)}
+          accessibilityRole="button"
+          accessibilityLabel={`Buka detail ${item.content}`}
+          style={({ pressed }) => [
+            styles.timelineRow,
+            {
+              borderTopWidth: index === 0 ? 1 : 0,
+              borderBottomWidth: isLast ? 0 : 1,
+              borderColor: colors.border,
+              backgroundColor: pressed ? colors.surfaceAlt : colors.background,
+            },
+          ]}
+        >
+          {/* Left Hour Marker (tabular-nums) */}
+          <View style={styles.hourCol}>
+            <Text style={[styles.hourText, tabularNums]}>{hourLabel}</Text>
+          </View>
+
+          {/* Right Content Column */}
+          <View style={styles.entryCol}>
+            <View style={styles.entryTopRow}>
+              <Text
+                style={[
+                  styles.entryTitle,
+                  {
+                    color: item.is_completed
+                      ? colors.textSecondary
+                      : colors.textPrimary,
+                  },
+                ]}
+                numberOfLines={2}
+              >
+                {item.content}
+              </Text>
+
+              {/* Checkbox interaktif terpisah agar aksi cepat tidak berpindah layar */}
+              <Pressable
+                onPress={(e) => {
+                  e.stopPropagation();
+                  handleToggleItem(item.id);
+                }}
+                hitSlop={10}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: item.is_completed }}
+                accessibilityLabel={`Tandai ${item.content} selesai`}
+                style={[
+                  styles.checkBox,
+                  {
+                    borderColor: item.is_completed ? colors.primary : colors.border,
+                    backgroundColor: item.is_completed
+                      ? colors.primary
+                      : colors.background,
+                  },
+                ]}
+              >
+                {item.is_completed ? (
+                  <Check size={12} color={colors.white} strokeWidth={2.7} />
+                ) : null}
+              </Pressable>
+            </View>
+
+            <View style={styles.entryMetaRow}>
+              <Text style={styles.entryPoint}>{getPointTitle(item.point_id)}</Text>
+              <Text style={styles.metaDot}>•</Text>
+              <Text style={[styles.entryMetric, tabularNums]}>
+                {item.metric_value ? item.metric_value : statusLabel}
+              </Text>
+            </View>
+
+            {item.reflection_note ? (
+              <View style={styles.reflectionWrap}>
+                <Text style={styles.reflectionText}>“{item.reflection_note}”</Text>
+              </View>
+            ) : null}
+          </View>
+        </Pressable>
+      </View>
+    );
+  };
+
+  const listHeader = (
+    <View>
       {/* Curved Deep Ink Navy Calendar Header (radius bottom 32px) */}
       <SafeAreaView style={styles.calendarHeader} edges={['top']}>
         <Svg
@@ -253,24 +354,33 @@ export default function HistoryScreen() {
                 accessibilityLabel={day.fullLabel}
                 style={styles.dayTouch}
               >
-                <Text style={[styles.dayShort, isSelected && styles.dayShortSelected]}>
+                <Text
+                  style={[
+                    styles.dayShort,
+                    { color: isSelected ? colors.white : colors.primaryMuted },
+                  ]}
+                >
                   {day.short}
                 </Text>
-                <View style={[styles.dayCircle, isSelected && styles.dayCircleSelected]}>
-                  <Text
-                    style={[
-                      styles.dayNum,
-                      tabularNums,
-                      isSelected && styles.dayNumSelected,
-                    ]}
-                  >
-                    {day.num}
-                  </Text>
+                <View
+                  style={[
+                    styles.dayCircle,
+                    {
+                      backgroundColor: isSelected ? colors.accent : 'transparent',
+                    },
+                  ]}
+                >
+                  <Text style={[styles.dayNum, tabularNums]}>{day.num}</Text>
                 </View>
                 <View
                   style={[
                     styles.dayLogDot,
-                    hasDot && !isSelected && styles.dayLogDotVisible,
+                    {
+                      backgroundColor:
+                        hasDot && !isSelected
+                          ? 'rgba(255,255,255,0.5)'
+                          : 'transparent',
+                    },
                   ]}
                 />
               </Pressable>
@@ -284,7 +394,7 @@ export default function HistoryScreen() {
             onPress={() => router.push('/session/reminder-settings')}
             style={({ pressed }) => [
               styles.reminderAmberPill,
-              pressed && styles.pressed,
+              { opacity: pressed ? 0.88 : 1 },
             ]}
             accessibilityRole="button"
             accessibilityLabel="Atur Pengingat Titik Rutinitas"
@@ -299,25 +409,15 @@ export default function HistoryScreen() {
         </View>
       </SafeAreaView>
 
-      <ScrollView
-        contentContainerStyle={styles.bodyContent}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefreshing}
-            onRefresh={refreshData}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        }
-      >
+      {/* Body Header Content */}
+      <View style={styles.bodyHeader}>
         <NetworkErrorBanner
           message={errorMessage}
           onRetry={refreshData}
           isRetrying={isRefreshing}
         />
 
-        {/* Filter Kapsul Titik Rutinitas */}
+        {/* Filter Kapsul Titik Rutinitas (Horizontal ScrollView + Dynamic Inline Styling) */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -329,13 +429,19 @@ export default function HistoryScreen() {
             accessibilityState={{ selected: selectedPointId === 'all' }}
             style={[
               styles.filterChip,
-              selectedPointId === 'all' && styles.filterChipActive,
+              {
+                backgroundColor:
+                  selectedPointId === 'all' ? colors.primary : colors.surfaceAlt,
+              },
             ]}
           >
             <Text
               style={[
                 styles.filterText,
-                selectedPointId === 'all' && styles.filterTextActive,
+                {
+                  color:
+                    selectedPointId === 'all' ? colors.white : colors.textSecondary,
+                },
               ]}
             >
               Semua
@@ -350,9 +456,19 @@ export default function HistoryScreen() {
                 onPress={() => setSelectedPointId(pt.id)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
-                style={[styles.filterChip, active && styles.filterChipActive]}
+                style={[
+                  styles.filterChip,
+                  {
+                    backgroundColor: active ? colors.primary : colors.surfaceAlt,
+                  },
+                ]}
               >
-                <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                <Text
+                  style={[
+                    styles.filterText,
+                    { color: active ? colors.white : colors.textSecondary },
+                  ]}
+                >
                   {pt.title}
                 </Text>
               </Pressable>
@@ -362,12 +478,10 @@ export default function HistoryScreen() {
 
         {/* Kartu Perbandingan Performa Mingguan (1px #E2E8F0 border) */}
         {weeklyComparison ? (
-          <View style={styles.compareCard}>
-            <View style={styles.compareTopRow}>
-              <Text style={styles.compareKicker}>
-                {weeklyComparison.categoryLabel} • {weeklyComparison.pointTitle}
-              </Text>
-            </View>
+          <View style={[externalStyles.hairlineCard, styles.compareCard]}>
+            <Text style={styles.compareKicker}>
+              {weeklyComparison.categoryLabel} • {weeklyComparison.pointTitle}
+            </Text>
 
             <View style={styles.compareMainRow}>
               <View style={styles.comparePrimaryWrap}>
@@ -381,10 +495,12 @@ export default function HistoryScreen() {
 
               <View
                 style={[
-                  styles.deltaBadge,
-                  weeklyComparison.isPositive
-                    ? styles.deltaBadgePositive
-                    : styles.deltaBadgeNeutral,
+                  externalStyles.pillBadge,
+                  {
+                    backgroundColor: weeklyComparison.isPositive
+                      ? colors.accentTint
+                      : colors.surfaceAlt,
+                  },
                 ]}
               >
                 {weeklyComparison.isPositive ? (
@@ -396,7 +512,11 @@ export default function HistoryScreen() {
                   style={[
                     styles.deltaText,
                     tabularNums,
-                    !weeklyComparison.isPositive && styles.deltaTextNeutral,
+                    {
+                      color: weeklyComparison.isPositive
+                        ? colors.textPrimary
+                        : colors.textSecondary,
+                    },
                   ]}
                 >
                   {weeklyComparison.deltaText}
@@ -410,107 +530,58 @@ export default function HistoryScreen() {
           </View>
         ) : null}
 
-        {/* Vertical Hourly Timeline */}
+        {/* Vertical Hourly Timeline Section Heading */}
         <View style={styles.timelineHeader}>
-          <Text style={[styles.timelineHeading, tabularNums]}>
+          <Text style={[externalStyles.sectionHeading, tabularNums]}>
             Jadwal • {selectedDayInfo.fullLabel}
           </Text>
           <Text style={[styles.timelineCount, tabularNums]}>
             {timelineLogs.length} catatan
           </Text>
         </View>
+      </View>
+    </View>
+  );
 
-        {isLoading ? (
-          <MinimalLoadingState label="Memuat riwayat aktivitas..." />
-        ) : timelineLogs.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <Text style={styles.emptyTitle}>Belum ada catatan pada tanggal ini.</Text>
-            <Text style={styles.emptySub}>
-              Pilih tanggal atau Titik Rutinitas lain, atau ketuk tombol + di tengah untuk menambah catatan baru.
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.timelineContainer}>
-            {timelineLogs.map((item, idx) => {
-              const hourLabel = extractStartHour(item.time_slot);
-              const isLast = idx === timelineLogs.length - 1;
-              return (
-                <View key={item.id}>
-                  <Pressable
-                    onPress={() => handleToggleItem(item.id)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: item.is_completed }}
-                    style={({ pressed }) => [
-                      styles.timelineRow,
-                      !isLast && styles.timelineRowBorder,
-                      pressed && styles.timelineRowPressed,
-                    ]}
-                  >
-                    {/* Left Hour Marker (tabular-nums) */}
-                    <View style={styles.hourCol}>
-                      <Text style={[styles.hourText, tabularNums]}>{hourLabel}</Text>
-                    </View>
+  const listEmpty = isLoading ? (
+    <MinimalLoadingState label="Memuat riwayat aktivitas..." />
+  ) : (
+    <View style={styles.listItemPadding}>
+      <View style={[externalStyles.hairlineCard, styles.emptyBox]}>
+        <Text style={styles.emptyTitle}>Belum ada catatan pada tanggal ini.</Text>
+        <Text style={styles.emptySub}>
+          Pilih tanggal atau Titik Rutinitas lain, atau ketuk tombol + di tengah untuk menambah catatan baru.
+        </Text>
+      </View>
+    </View>
+  );
 
-                    {/* Right Content Column */}
-                    <View style={styles.entryCol}>
-                      <View style={styles.entryTopRow}>
-                        <Text
-                          style={[
-                            styles.entryTitle,
-                            item.is_completed && styles.entryTitleDone,
-                          ]}
-                          numberOfLines={2}
-                        >
-                          {item.content}
-                        </Text>
-
-                        <View
-                          style={[
-                            styles.checkBox,
-                            item.is_completed && styles.checkBoxDone,
-                          ]}
-                        >
-                          {item.is_completed ? (
-                            <Check size={12} color={colors.white} strokeWidth={2.7} />
-                          ) : null}
-                        </View>
-                      </View>
-
-                      <View style={styles.entryMetaRow}>
-                        <Text style={styles.entryPoint}>{getPointTitle(item.point_id)}</Text>
-                        {item.metric_value ? (
-                          <>
-                            <Text style={styles.metaDot}>•</Text>
-                            <Text style={[styles.entryMetric, tabularNums]}>
-                              {item.metric_value}
-                            </Text>
-                          </>
-                        ) : null}
-                      </View>
-
-                      {item.reflection_note ? (
-                        <View style={styles.reflectionWrap}>
-                          <Text style={styles.reflectionText}>
-                            “{item.reflection_note}”
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                  </Pressable>
-                </View>
-              );
-            })}
-          </View>
-        )}
-      </ScrollView>
+  return (
+    <View style={externalStyles.screenContainer}>
+      <FlatList
+        data={isLoading ? [] : timelineLogs}
+        keyExtractor={(item) => item.id}
+        renderItem={renderTimelineItem}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.flatListContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={refreshData}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
+  flatListContent: {
+    paddingBottom: 42,
   },
   calendarHeader: {
     backgroundColor: colors.primary,
@@ -568,11 +639,6 @@ const styles = StyleSheet.create({
   dayShort: {
     fontFamily: fonts.medium,
     fontSize: 11,
-    color: colors.primaryMuted,
-  },
-  dayShortSelected: {
-    color: colors.white,
-    fontFamily: fonts.semiBold,
   },
   dayCircle: {
     width: 36,
@@ -581,25 +647,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dayCircleSelected: {
-    backgroundColor: colors.accent,
-  },
   dayNum: {
     fontFamily: fonts.bold,
     fontSize: 14,
-    color: colors.white,
-  },
-  dayNumSelected: {
     color: colors.white,
   },
   dayLogDot: {
     width: 4,
     height: 4,
     borderRadius: radius.pill,
-    backgroundColor: 'transparent',
-  },
-  dayLogDotVisible: {
-    backgroundColor: 'rgba(255,255,255,0.5)',
   },
   headerFooterRow: {
     flexDirection: 'row',
@@ -626,14 +682,9 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     color: colors.primaryMuted,
   },
-  pressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.98 }],
-  },
-  bodyContent: {
+  bodyHeader: {
     paddingHorizontal: spacing.screen,
     paddingTop: spacing.base,
-    paddingBottom: 42,
   },
   filterRow: {
     gap: 8,
@@ -645,33 +696,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceAlt,
     justifyContent: 'center',
-  },
-  filterChipActive: {
-    backgroundColor: colors.primary,
   },
   filterText: {
     fontFamily: fonts.semiBold,
     fontSize: 12.5,
-    color: colors.textSecondary,
-  },
-  filterTextActive: {
-    color: colors.white,
   },
   compareCard: {
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.bento,
-    padding: spacing.base,
     marginBottom: spacing.screen,
     gap: 8,
-  },
-  compareTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
   },
   compareKicker: {
     fontFamily: fonts.medium,
@@ -701,27 +734,9 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     color: colors.textSecondary,
   },
-  deltaBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radius.pill,
-  },
-  deltaBadgePositive: {
-    backgroundColor: colors.accentTint,
-  },
-  deltaBadgeNeutral: {
-    backgroundColor: colors.surfaceAlt,
-  },
   deltaText: {
     fontFamily: fonts.bold,
     fontSize: 11.5,
-    color: colors.textPrimary,
-  },
-  deltaTextNeutral: {
-    color: colors.textSecondary,
   },
   compareSecondary: {
     fontFamily: fonts.medium,
@@ -734,32 +749,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: spacing.sm,
   },
-  timelineHeading: {
-    fontFamily: fonts.bold,
-    fontSize: 16,
-    color: colors.textPrimary,
-  },
   timelineCount: {
     fontFamily: fonts.medium,
     fontSize: 12,
     color: colors.textSecondary,
   },
-  timelineContainer: {
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+  listItemPadding: {
+    paddingHorizontal: spacing.screen,
   },
   timelineRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     paddingVertical: 15,
     gap: spacing.md,
-  },
-  timelineRowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  timelineRowPressed: {
-    backgroundColor: colors.surfaceAlt,
   },
   hourCol: {
     width: 48,
@@ -785,24 +787,15 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     fontSize: 15,
     lineHeight: 20,
-    color: colors.textPrimary,
-  },
-  entryTitleDone: {
-    color: colors.textSecondary,
   },
   checkBox: {
     width: 22,
     height: 22,
     borderRadius: radius.pill,
     borderWidth: 1.5,
-    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
-  },
-  checkBoxDone: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
   },
   entryMetaRow: {
     flexDirection: 'row',
@@ -837,9 +830,6 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   emptyBox: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.bento,
     padding: spacing.section,
     alignItems: 'center',
     gap: 6,

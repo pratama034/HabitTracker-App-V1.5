@@ -1,11 +1,28 @@
 import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Check, MapPin, Pause, Play, Share2, X } from 'lucide-react-native';
+import {
+  Check,
+  Crosshair,
+  MapPin,
+  Pause,
+  Play,
+  Share2,
+  X,
+} from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Polyline } from 'react-native-svg';
+import { externalStyles } from '../../constants/styles';
 import { colors, fonts, radius, shadows, spacing, tabularNums } from '../../constants/theme';
 import { useHabits } from '../../store/HabitContext';
 import { HabitLog, RouteCoord } from '../../types/habit';
@@ -30,6 +47,13 @@ export default function CardioTrackerModal() {
   const [status, setStatus] = useState<TrackerStatus>('ready');
   const [gpsSource, setGpsSource] = useState<GpsSource>('idle');
   const [gpsNote, setGpsNote] = useState('Menunggu sesi dimulai');
+  const [permissionWarning, setPermissionWarning] = useState<string | null>(null);
+  const [isCheckingGps, setIsCheckingGps] = useState(false);
+
+  // State telemetri lokasi asli dari expo-location
+  const [currentLocation, setCurrentLocation] =
+    useState<Location.LocationObject | null>(null);
+
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [distanceKm, setDistanceKm] = useState(0);
   const [routeCoords, setRouteCoords] = useState<RouteCoord[]>([]);
@@ -40,11 +64,44 @@ export default function CardioTrackerModal() {
   const simIndexRef = useRef(0);
   const lastCoordRef = useRef<RouteCoord | null>(null);
 
-  // Stop active GPS watcher safely
   const stopLocationWatcher = () => {
     if (locationSubRef.current) {
       locationSubRef.current.remove();
       locationSubRef.current = null;
+    }
+  };
+
+  // Cek izin & ambil koordinat awal via tombol "Cek GPS"
+  const handleCheckGps = async () => {
+    if (isCheckingGps) return;
+    setIsCheckingGps(true);
+    setPermissionWarning(null);
+
+    try {
+      const { status: permStatus } =
+        await Location.requestForegroundPermissionsAsync();
+
+      if (permStatus !== 'granted') {
+        setPermissionWarning(
+          'Izin akses lokasi belum diberikan. Sesi lari akan menggunakan simulasi rute fallback untuk pengujian indoor/emulator.'
+        );
+        setGpsSource('simulation');
+        setGpsNote('Izin lokasi ditolak • Mode Simulasi siap');
+        return;
+      }
+
+      const initialPosition = await Location.getCurrentPositionAsync({});
+      setCurrentLocation(initialPosition);
+      setGpsSource('gps');
+      setGpsNote('Sinyal GPS terdeteksi • Siap merekam');
+    } catch {
+      setPermissionWarning(
+        'Sinyal GPS belum tersedia di perangkat/emulator ini. Mode simulasi rute fallback siap digunakan saat sesi dimulai.'
+      );
+      setGpsSource('simulation');
+      setGpsNote('GPS tidak tersedia • Mode Simulasi siap');
+    } finally {
+      setIsCheckingGps(false);
     }
   };
 
@@ -57,7 +114,7 @@ export default function CardioTrackerModal() {
     return () => clearInterval(timer);
   }, [status]);
 
-  // GPS watchPositionAsync + fallback mulus untuk web / emulator tanpa sinyal GPS
+  // Alur Permission -> getCurrentPositionAsync -> watchPositionAsync + fallback simulasi
   useEffect(() => {
     if (status !== 'tracking') {
       stopLocationWatcher();
@@ -71,7 +128,6 @@ export default function CardioTrackerModal() {
       const prev = lastCoordRef.current;
       if (prev) {
         const deltaKm = haversineDistanceKm(prev, nextCoord);
-        // Abaikan jitter GPS ekstrem (< 2 meter atau lonjakan > 0.5 km dalam 1 titik)
         if (deltaKm >= 0.002 && deltaKm <= 0.5) {
           setDistanceKm((curr) => Number((curr + deltaKm).toFixed(4)));
         }
@@ -80,10 +136,11 @@ export default function CardioTrackerModal() {
       setRouteCoords((prevList) => [...prevList, nextCoord]);
     };
 
-    const startSimulationFallback = (reason: string) => {
+    const startSimulationFallback = (reason: string, warning?: string) => {
       if (cancelled) return;
       setGpsSource('simulation');
       setGpsNote(reason);
+      if (warning) setPermissionWarning(warning);
 
       if (!lastCoordRef.current) {
         const startPt = CAMPUS_SIMULATION_LOOP[0];
@@ -95,7 +152,6 @@ export default function CardioTrackerModal() {
       simTimer = setInterval(() => {
         const idx = simIndexRef.current % CAMPUS_SIMULATION_LOOP.length;
         const base = CAMPUS_SIMULATION_LOOP[idx];
-        // Interpolasi ringan antar titik agar lintasan Polyline halus
         const jitterLat = (simIndexRef.current % 3) * 0.00004;
         const nextCoord: RouteCoord = {
           latitude: base.latitude + jitterLat,
@@ -108,26 +164,47 @@ export default function CardioTrackerModal() {
 
     const startTracking = async () => {
       if (Platform.OS === 'web') {
-        startSimulationFallback('Mode Simulasi Web (GPS tidak tersedia)');
+        startSimulationFallback(
+          'Mode Simulasi Web (GPS tidak tersedia)',
+          'Browser web tidak mendukung pelacakan GPS latar depan secara penuh. Menggunakan simulasi rute.'
+        );
         return;
       }
 
       try {
-        const perm = await Location.requestForegroundPermissionsAsync();
+        const { status: permStatus } =
+          await Location.requestForegroundPermissionsAsync();
         if (cancelled) return;
 
-        if (perm.status !== 'granted') {
-          startSimulationFallback('Izin lokasi ditolak • Mode Simulasi Emulator');
+        if (permStatus !== 'granted') {
+          startSimulationFallback(
+            'Izin lokasi ditolak • Mode Simulasi Emulator',
+            'Izin lokasi belum diberikan. Aplikasi menjalankan simulasi rute fallback agar sesi tetap dapat diuji.'
+          );
           return;
         }
 
         const servicesEnabled = await Location.hasServicesEnabledAsync();
         if (!servicesEnabled) {
-          startSimulationFallback('GPS perangkat nonaktif • Mode Simulasi');
+          startSimulationFallback(
+            'Layanan GPS nonaktif • Mode Simulasi',
+            'Layanan lokasi perangkat sedang nonaktif. Menggunakan simulasi rute sementara.'
+          );
           return;
         }
 
+        setPermissionWarning(null);
         setGpsSource('gps');
+        setGpsNote('GPS Aktif • Mengambil posisi awal...');
+
+        const initialPos = await Location.getCurrentPositionAsync({});
+        if (cancelled) return;
+
+        setCurrentLocation(initialPos);
+        appendCoordinate({
+          latitude: initialPos.coords.latitude,
+          longitude: initialPos.coords.longitude,
+        });
         setGpsNote('GPS Aktif • Interval 5 meter');
 
         locationSubRef.current = await Location.watchPositionAsync(
@@ -138,6 +215,7 @@ export default function CardioTrackerModal() {
           },
           (loc) => {
             if (cancelled) return;
+            setCurrentLocation(loc);
             appendCoordinate({
               latitude: loc.coords.latitude,
               longitude: loc.coords.longitude,
@@ -145,7 +223,10 @@ export default function CardioTrackerModal() {
           }
         );
       } catch {
-        startSimulationFallback('Sinyal GPS tidak terdeteksi • Mode Simulasi');
+        startSimulationFallback(
+          'Sinyal GPS tidak terdeteksi • Mode Simulasi',
+          'Tidak dapat membaca sinyal GPS (indoor/emulator). Menjalankan simulasi rute fallback.'
+        );
       }
     };
 
@@ -159,7 +240,7 @@ export default function CardioTrackerModal() {
   }, [status]);
 
   const normalizedRoute = useMemo(
-    () => normalizeRouteToSvg(routeCoords, 300, 152, 20),
+    () => normalizeRouteToSvg(routeCoords, 300, 148, 20),
     [routeCoords]
   );
 
@@ -194,7 +275,7 @@ export default function CardioTrackerModal() {
 
     setSavedLog(saved);
     setStatus('completed');
-    setGpsNote('Sesi lari tersimpan ke Supabase');
+    setGpsNote('Sesi lari tersimpan ke jurnal');
 
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -212,7 +293,7 @@ export default function CardioTrackerModal() {
   const paceText = formatPacePerKm(elapsedSeconds, distanceKm);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={externalStyles.screenContainer}>
       {/* High-Contrast Header */}
       <View style={styles.header}>
         <View style={styles.headerCopy}>
@@ -222,7 +303,9 @@ export default function CardioTrackerModal() {
           </Text>
         </View>
         <Pressable
-          onPress={() => router.back()}
+          onPress={() =>
+            router.canDismiss() ? router.dismiss() : router.back()
+          }
           style={styles.closeBtn}
           accessibilityRole="button"
           accessibilityLabel="Tutup pelacak kardio"
@@ -231,26 +314,61 @@ export default function CardioTrackerModal() {
         </Pressable>
       </View>
 
-      <View style={styles.body}>
-        {/* Honest GPS Status Pill */}
-        <View style={styles.gpsBar}>
-          <MapPin
-            size={14}
-            color={status === 'tracking' ? colors.accent : colors.textSecondary}
-            strokeWidth={2}
-          />
-          <Text style={styles.gpsNoteText} numberOfLines={1}>
-            {gpsNote}
-          </Text>
-          {gpsSource !== 'idle' ? (
-            <View
-              style={[
-                styles.gpsDot,
-                status === 'tracking' && styles.gpsDotLive,
-              ]}
+      <ScrollView
+        contentContainerStyle={styles.body}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* GPS Status & Quick Check Row */}
+        <View style={styles.gpsRow}>
+          <View style={styles.gpsBar}>
+            <MapPin
+              size={14}
+              color={status === 'tracking' ? colors.accent : colors.textSecondary}
+              strokeWidth={2}
             />
-          ) : null}
+            <Text style={styles.gpsNoteText} numberOfLines={1}>
+              {gpsNote}
+            </Text>
+            {gpsSource !== 'idle' ? (
+              <View
+                style={[
+                  styles.gpsDot,
+                  {
+                    backgroundColor:
+                      status === 'tracking' ? colors.accent : colors.textSecondary,
+                  },
+                ]}
+              />
+            ) : null}
+          </View>
+
+          <Pressable
+            onPress={handleCheckGps}
+            disabled={isCheckingGps}
+            accessibilityRole="button"
+            accessibilityLabel="Cek izin dan sinyal GPS"
+            style={({ pressed }) => [
+              styles.checkGpsBtn,
+              { opacity: isCheckingGps ? 0.6 : pressed ? 0.85 : 1 },
+            ]}
+          >
+            {isCheckingGps ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <>
+                <Crosshair size={13} color={colors.primary} strokeWidth={2.1} />
+                <Text style={styles.checkGpsText}>Cek GPS</Text>
+              </>
+            )}
+          </Pressable>
         </View>
+
+        {/* Peringatan Izin Lokasi (jika ditolak / tidak tersedia) */}
+        {permissionWarning ? (
+          <View style={styles.warningBox}>
+            <Text style={styles.warningText}>{permissionWarning}</Text>
+          </View>
+        ) : null}
 
         {/* Three Large Centered Athletic Metrics (tabular-nums) */}
         <View style={styles.metricsHero}>
@@ -279,7 +397,7 @@ export default function CardioTrackerModal() {
           </View>
         </View>
 
-        {/* Center Minimalist SVG Polyline Route Canvas */}
+        {/* Minimalist SVG Polyline Route Canvas */}
         <View style={styles.routeCanvas}>
           <View style={styles.canvasHead}>
             <Text style={styles.canvasTitle}>Sketsa Lintasan Rute</Text>
@@ -289,7 +407,7 @@ export default function CardioTrackerModal() {
           </View>
 
           {normalizedRoute.pointsAttr ? (
-            <Svg width="100%" height={152} viewBox="0 0 300 152" fill="none">
+            <Svg width="100%" height={148} viewBox="0 0 300 148" fill="none">
               <Polyline
                 points={normalizedRoute.pointsAttr}
                 fill="none"
@@ -319,11 +437,51 @@ export default function CardioTrackerModal() {
             <View style={styles.routeEmpty}>
               <Text style={styles.routeEmptyTitle}>Lintasan belum terekam</Text>
               <Text style={styles.routeEmptySub}>
-                Mulai sesi lari untuk merekam garis rute vektor secara langsung.
+                Tekan Mulai Lari atau Cek GPS untuk membaca koordinat lokasi.
               </Text>
             </View>
           )}
         </View>
+
+        {/* Kartu Telemetri GPS Minimalis (Conditional Rendering {currentLocation && ...}) */}
+        {currentLocation && (
+          <View style={[externalStyles.hairlineCard, styles.telemetryCard]}>
+            <View style={styles.telemetryHead}>
+              <Text style={styles.telemetryTitle}>Telemetri GPS Perangkat</Text>
+              <Text style={styles.telemetryBadge}>Live Sensor</Text>
+            </View>
+
+            <View style={styles.telemetryGrid}>
+              <View style={styles.telemetryCol}>
+                <Text style={styles.telemetryLabel}>Latitude</Text>
+                <Text style={[styles.telemetryVal, tabularNums]}>
+                  {currentLocation.coords.latitude.toFixed(6)}
+                </Text>
+              </View>
+
+              <View style={styles.telemetryDivider} />
+
+              <View style={styles.telemetryCol}>
+                <Text style={styles.telemetryLabel}>Longitude</Text>
+                <Text style={[styles.telemetryVal, tabularNums]}>
+                  {currentLocation.coords.longitude.toFixed(6)}
+                </Text>
+              </View>
+
+              <View style={styles.telemetryDivider} />
+
+              <View style={styles.telemetryCol}>
+                <Text style={styles.telemetryLabel}>Akurasi</Text>
+                <Text style={[styles.telemetryVal, tabularNums]}>
+                  {currentLocation.coords.accuracy !== null &&
+                  currentLocation.coords.accuracy !== undefined
+                    ? `${currentLocation.coords.accuracy.toFixed(1)} meter`
+                    : '— meter'}
+                </Text>
+              </View>
+            </View>
+          </View>
+        )}
 
         {/* Bottom Floating Controls */}
         <View style={styles.controlsWrap}>
@@ -344,7 +502,9 @@ export default function CardioTrackerModal() {
           ) : status === 'completed' ? (
             <View style={styles.dualRow}>
               <Pressable
-                onPress={() => router.back()}
+                onPress={() =>
+                  router.canDismiss() ? router.dismiss() : router.back()
+                }
                 accessibilityRole="button"
                 accessibilityLabel="Kembali"
                 style={({ pressed }) => [
@@ -415,16 +575,12 @@ export default function CardioTrackerModal() {
             </View>
           )}
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -458,23 +614,30 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   body: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: spacing.screen,
     paddingBottom: spacing.large,
     justifyContent: 'space-between',
     gap: spacing.base,
   },
+  gpsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   gpsBar: {
-    alignSelf: 'center',
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: radius.pill,
     backgroundColor: colors.surfaceAlt,
   },
   gpsNoteText: {
+    flex: 1,
     fontFamily: fonts.medium,
     fontSize: 12,
     color: colors.textPrimary,
@@ -483,10 +646,35 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: radius.pill,
-    backgroundColor: colors.textSecondary,
   },
-  gpsDotLive: {
-    backgroundColor: colors.accent,
+  checkGpsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  checkGpsText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.primary,
+  },
+  warningBox: {
+    borderRadius: radius.input,
+    backgroundColor: colors.accentTint,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  warningText: {
+    fontFamily: fonts.medium,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: colors.textPrimary,
   },
   metricsHero: {
     borderTopWidth: 1,
@@ -551,7 +739,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.hero,
     backgroundColor: colors.surfaceAlt,
     padding: spacing.base,
-    minHeight: 204,
+    minHeight: 196,
     justifyContent: 'space-between',
   },
   canvasHead: {
@@ -588,6 +776,48 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 18,
+  },
+  telemetryCard: {
+    gap: 10,
+  },
+  telemetryHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  telemetryTitle: {
+    fontFamily: fonts.semiBold,
+    fontSize: 12.5,
+    color: colors.textPrimary,
+  },
+  telemetryBadge: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    color: colors.accent,
+  },
+  telemetryGrid: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  telemetryCol: {
+    flex: 1,
+    gap: 2,
+  },
+  telemetryLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    color: colors.textSecondary,
+  },
+  telemetryVal: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.textPrimary,
+  },
+  telemetryDivider: {
+    width: 1,
+    height: 26,
+    backgroundColor: colors.border,
+    marginHorizontal: 8,
   },
   controlsWrap: {
     paddingTop: spacing.xs,

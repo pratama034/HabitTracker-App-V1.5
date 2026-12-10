@@ -16,6 +16,7 @@ import {
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -33,6 +34,7 @@ import {
   MinimalLoadingState,
   NetworkErrorBanner,
 } from '../../components/NetworkStateBanner';
+import { externalStyles } from '../../constants/styles';
 import { colors, fonts, radius, shadows, spacing, tabularNums } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import { useHabits } from '../../store/HabitContext';
@@ -163,7 +165,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={externalStyles.screenContainer} edges={['top']}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -182,7 +184,7 @@ export default function ProfileScreen() {
           isRetrying={isRefreshing}
         />
 
-        {/* 1. Deep Ink Navy Profile Header Card (radius 28px) */}
+        {/* 1. Deep Ink Navy Profile Header Card (radius 28px) + App Icon (<Image>) */}
         <View style={styles.profileCard}>
           <View style={styles.identityRow}>
             <View style={styles.avatar}>
@@ -193,10 +195,19 @@ export default function ProfileScreen() {
               <Text style={styles.profileMajor}>{profile.major_semester}</Text>
             </View>
             {profile.exam_mode ? (
-              <View style={styles.examHeaderPill}>
+              <View style={[externalStyles.pillBadge, { backgroundColor: colors.accent }]}>
                 <Text style={styles.examHeaderPillText}>Mode Ujian</Text>
               </View>
-            ) : null}
+            ) : (
+              <View style={styles.headerAppIconBox}>
+                <Image
+                  source={require('../../../assets/images/icon.png')}
+                  style={styles.headerAppIcon}
+                  resizeMode="cover"
+                  accessibilityLabel="Ikon HabitTracker"
+                />
+              </View>
+            )}
           </View>
 
           {/* 3 Strava-style Aggregate Stats (tabular-nums, data real Supabase) */}
@@ -605,6 +616,19 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 11,
     color: colors.white,
+  },
+  headerAppIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  headerAppIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
   },
   statsRow: {
     flexDirection: 'row',

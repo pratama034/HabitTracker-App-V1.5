@@ -23,16 +23,19 @@ import {
   MinimalLoadingState,
   NetworkErrorBanner,
 } from '../../components/NetworkStateBanner';
+import { externalStyles } from '../../constants/styles';
 import { colors, fonts, radius, spacing, tabularNums } from '../../constants/theme';
 import { useHabits } from '../../store/HabitContext';
 import { HabitLog } from '../../types/habit';
 import { formatIndonesianTodayHeader } from '../../utils/date';
+import { formatDailyProgressCopy } from '../../utils/formatters';
 
 export default function HomeDashboardScreen() {
   const router = useRouter();
   const {
     isLoading,
     isRefreshing,
+    isUsingDemoData,
     errorMessage,
     refreshData,
     profile,
@@ -82,43 +85,17 @@ export default function HomeDashboardScreen() {
     [ongoingHabits]
   );
 
-  const heroSubtitle = useMemo(() => {
-    if (todayLogs.length === 0) {
-      return 'Belum ada rutinitas terjadwal hari ini. Mulai dengan tombol +.';
-    }
-    if (todayProgressPercent >= 100) {
-      return 'Semua target harianmu sudah tuntas hari ini.';
-    }
-    if (todayProgressPercent >= 70) {
-      return 'Kamu sudah menyelesaikan sebagian besar target.';
-    }
-    return 'Satu blok waktu selesai sudah cukup untuk menjaga ritme.';
-  }, [todayLogs.length, todayProgressPercent]);
+  // Custom function formatter untuk ringkasan progres harian
+  const heroSubtitle = useMemo(
+    () => formatDailyProgressCopy(todayLogs.length, todayProgressPercent),
+    [todayLogs.length, todayProgressPercent]
+  );
 
   const handleHabitPress = (habit: HabitLog) => {
-    if (habit.log_type === 'timer') {
-      router.push({
-        pathname: '/session/focus-timer',
-        params: {
-          logId: habit.id,
-          title: habit.content,
-          pointId: habit.point_id,
-          targetMinutes: String(habit.target_value ?? 25),
-        },
-      });
-      return;
-    }
-    if (habit.log_type === 'cardio') {
-      router.push({
-        pathname: '/session/cardio-tracker',
-        params: {
-          logId: habit.id,
-          title: habit.content,
-        },
-      });
-      return;
-    }
-    toggleLogCompleted(habit.id);
+    router.push({
+      pathname: '/habit/[id]',
+      params: { id: habit.id, tab: 'ringkasan' },
+    });
   };
 
   const getCardSurface = (
@@ -138,9 +115,9 @@ export default function HomeDashboardScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={externalStyles.screenContainer} edges={['top']}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={externalStyles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -183,13 +160,30 @@ export default function HomeDashboardScreen() {
           </Pressable>
         </View>
 
-        {/* Personal Student Greeting */}
+        {/* Personal Student Greeting + Dynamic Inline-Styled Badges */}
         <View style={styles.greetingBlock}>
           <View style={styles.greetingTitleRow}>
             <Text style={styles.greetingTitle}>Halo, {firstName}!</Text>
+
             {profile.exam_mode ? (
-              <View style={styles.examBadge}>
-                <Text style={styles.examBadgeText}>Mode Ujian</Text>
+              <View
+                style={[
+                  externalStyles.pillBadge,
+                  { backgroundColor: colors.accentTint },
+                ]}
+              >
+                <Text style={styles.badgeText}>Mode Ujian</Text>
+              </View>
+            ) : isUsingDemoData ? (
+              <View
+                style={[
+                  externalStyles.pillBadge,
+                  { backgroundColor: colors.surfaceAlt },
+                ]}
+              >
+                <Text style={[styles.badgeText, { color: colors.primary }]}>
+                  Demo Lokal
+                </Text>
               </View>
             ) : null}
           </View>
@@ -239,7 +233,7 @@ export default function HomeDashboardScreen() {
               }
               style={({ pressed }) => [
                 styles.heroPillBtn,
-                pressed && styles.heroPillPressed,
+                { opacity: pressed ? 0.9 : 1 },
               ]}
             >
               <Text style={styles.heroPillText}>
@@ -265,7 +259,7 @@ export default function HomeDashboardScreen() {
         {/* Section: Ongoing Habits — Staggered Bento Grid 2 Kolom */}
         <View style={styles.sectionHeader}>
           <View style={styles.sectionLeft}>
-            <Text style={styles.sectionTitle}>Ongoing Habits</Text>
+            <Text style={externalStyles.sectionHeading}>Ongoing Habits</Text>
             <Text style={[styles.sectionCount, tabularNums]}>
               {ongoingHabits.length} aktif
             </Text>
@@ -283,7 +277,7 @@ export default function HomeDashboardScreen() {
         {isLoading ? (
           <MinimalLoadingState label="Memuat rutinitas harian..." />
         ) : ongoingHabits.length === 0 ? (
-          <View style={styles.emptyCard}>
+          <View style={[externalStyles.hairlineCard, styles.emptyCard]}>
             <Text style={styles.emptyTitle}>
               {searchQuery.trim()
                 ? 'Tidak ada rutinitas yang cocok.'
@@ -297,7 +291,7 @@ export default function HomeDashboardScreen() {
           </View>
         ) : (
           <View style={styles.bentoGrid}>
-            {/* Left Staggered Column */}
+            {/* Left Staggered Column (.map dengan key unik) */}
             <View style={styles.bentoCol}>
               {leftColumn.map((habit, idx) => (
                 <HabitBentoCard
@@ -307,12 +301,13 @@ export default function HomeDashboardScreen() {
                   surface={getCardSurface(habit, 'left', idx)}
                   tall={isCardTall('left', idx)}
                   onPress={() => handleHabitPress(habit)}
+                  onToggleComplete={() => toggleLogCompleted(habit.id)}
                   onQuickIncrement={() => incrementQuantitativeLog(habit.id)}
                 />
               ))}
             </View>
 
-            {/* Right Staggered Column */}
+            {/* Right Staggered Column (.map dengan key unik) */}
             <View style={styles.bentoCol}>
               {rightColumn.map((habit, idx) => (
                 <HabitBentoCard
@@ -322,6 +317,7 @@ export default function HomeDashboardScreen() {
                   surface={getCardSurface(habit, 'right', idx)}
                   tall={habit.step_increment ? true : idx === 1}
                   onPress={() => handleHabitPress(habit)}
+                  onToggleComplete={() => toggleLogCompleted(habit.id)}
                   onQuickIncrement={() => incrementQuantitativeLog(habit.id)}
                 />
               ))}
@@ -330,7 +326,7 @@ export default function HomeDashboardScreen() {
               {ongoingHabits.length < 4 ? (
                 <Pressable
                   onPress={() => router.push('/(tabs)/profile')}
-                  style={styles.pointsShortcutTile}
+                  style={[externalStyles.bentoCardBase, styles.pointsShortcutTile]}
                   accessibilityRole="button"
                   accessibilityLabel="Lihat Semua Titik Rutinitas"
                 >
@@ -349,15 +345,6 @@ export default function HomeDashboardScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  scrollContent: {
-    paddingHorizontal: spacing.screen,
-    paddingTop: spacing.sm,
-    paddingBottom: 40,
-  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -397,6 +384,7 @@ const styles = StyleSheet.create({
   greetingTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 10,
   },
   greetingTitle: {
@@ -406,13 +394,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.6,
     color: colors.textPrimary,
   },
-  examBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
-    backgroundColor: colors.accentTint,
-  },
-  examBadgeText: {
+  badgeText: {
     fontFamily: fonts.bold,
     fontSize: 11,
     color: colors.textPrimary,
@@ -476,10 +458,6 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     borderRadius: radius.pill,
   },
-  heroPillPressed: {
-    opacity: 0.9,
-    transform: [{ scale: 0.97 }],
-  },
   heroPillText: {
     fontFamily: fonts.bold,
     fontSize: 12.5,
@@ -499,12 +477,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: 8,
-  },
-  sectionTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 17,
-    letterSpacing: -0.25,
-    color: colors.textPrimary,
   },
   sectionCount: {
     fontFamily: fonts.medium,
@@ -526,11 +498,8 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   pointsShortcutTile: {
-    borderRadius: radius.bento,
     backgroundColor: colors.surfaceAlt,
-    padding: spacing.base,
     minHeight: 88,
-    justifyContent: 'space-between',
   },
   pointsShortcutTitle: {
     fontFamily: fonts.semiBold,
@@ -543,9 +512,6 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   emptyCard: {
-    borderRadius: radius.bento,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: spacing.section,
     alignItems: 'center',
     gap: 6,

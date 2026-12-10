@@ -7,7 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { supabase } from '../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   CreateHabitLogInput,
   HabitLog,
@@ -17,7 +17,258 @@ import {
   RouteCoord,
   RoutineTemplate,
 } from '../types/habit';
-import { extractLocalHHMM, formatTimeShort, getLocalDateString } from '../utils/date';
+import {
+  addDays,
+  extractLocalHHMM,
+  formatTimeShort,
+  getLocalDateString,
+} from '../utils/date';
+import { CAMPUS_SIMULATION_LOOP } from '../utils/geo';
+
+// ============================================================================
+// CADANGAN DATA LOKAL (ARRAY OF OBJECTS — MODE DEMO LAB / OFFLINE FALLBACK)
+// ============================================================================
+
+const DEMO_USER_ID = 'demo-student-001';
+const DEMO_TODAY = getLocalDateString(new Date());
+const DEMO_YESTERDAY = getLocalDateString(addDays(new Date(), -1));
+const DEMO_LAST_WEEK = getLocalDateString(addDays(new Date(), -7));
+
+const DEMO_PROFILE: Profile = {
+  id: DEMO_USER_ID,
+  full_name: 'Pratama Rizqi',
+  major_semester: 'Informatika • Semester 5',
+  email: 'pratama@student.ac.id',
+  avatar_url: null,
+  exam_mode: false,
+  updated_at: new Date().toISOString(),
+};
+
+export const DEMO_POINTS: Point[] = [
+  {
+    id: 'demo-pt-pagi',
+    user_id: DEMO_USER_ID,
+    title: 'Pagi Sebelum Kuliah',
+    accent_color: '#122B55',
+    sort_order: 1,
+    reminder_time: '06:30',
+    reminder_enabled: true,
+    created_at: '2026-11-01T00:00:00Z',
+  },
+  {
+    id: 'demo-pt-siang',
+    user_id: DEMO_USER_ID,
+    title: 'Sela Jadwal Siang',
+    accent_color: '#1E3A8A',
+    sort_order: 2,
+    reminder_time: '12:15',
+    reminder_enabled: true,
+    created_at: '2026-11-01T00:00:00Z',
+  },
+  {
+    id: 'demo-pt-sore',
+    user_id: DEMO_USER_ID,
+    title: 'Sore & Olahraga',
+    accent_color: '#0F172A',
+    sort_order: 3,
+    reminder_time: '16:45',
+    reminder_enabled: true,
+    created_at: '2026-11-01T00:00:00Z',
+  },
+  {
+    id: 'demo-pt-malam',
+    user_id: DEMO_USER_ID,
+    title: 'Malam Istirahat',
+    accent_color: '#334155',
+    sort_order: 4,
+    reminder_time: '21:30',
+    reminder_enabled: false,
+    created_at: '2026-11-01T00:00:00Z',
+  },
+];
+
+export const DEMO_HABIT_LOGS: HabitLog[] = [
+  {
+    id: 'demo-log-1',
+    user_id: DEMO_USER_ID,
+    point_id: 'demo-pt-siang',
+    template_id: null,
+    log_date: DEMO_TODAY,
+    time_slot: '13:00–13:50',
+    content: 'Fokus Basis Data',
+    reflection_note: 'Normalisasi 3NF selesai tepat waktu sebelum kelas praktikum.',
+    log_type: 'timer',
+    target_value: 50,
+    current_value: 45,
+    step_increment: null,
+    unit_label: 'mnt',
+    duration_seconds: 2700,
+    metric_value: '45 / 50 mnt',
+    route_coords: null,
+    is_priority: true,
+    is_completed: false,
+    created_at: `${DEMO_TODAY}T06:10:00Z`,
+    updated_at: `${DEMO_TODAY}T13:50:00Z`,
+  },
+  {
+    id: 'demo-log-2',
+    user_id: DEMO_USER_ID,
+    point_id: 'demo-pt-pagi',
+    template_id: null,
+    log_date: DEMO_TODAY,
+    time_slot: '08:00',
+    content: 'Minum Air 2000 ml',
+    reflection_note: null,
+    log_type: 'check',
+    target_value: 2000,
+    current_value: 1500,
+    step_increment: 250,
+    unit_label: 'ml',
+    duration_seconds: null,
+    metric_value: '1500 / 2000 ml',
+    route_coords: null,
+    is_priority: false,
+    is_completed: false,
+    created_at: `${DEMO_TODAY}T06:15:00Z`,
+    updated_at: `${DEMO_TODAY}T12:10:00Z`,
+  },
+  {
+    id: 'demo-log-3',
+    user_id: DEMO_USER_ID,
+    point_id: 'demo-pt-pagi',
+    template_id: null,
+    log_date: DEMO_TODAY,
+    time_slot: '07:00–07:45',
+    content: 'Review Slide Algoritma',
+    reflection_note: 'Ringkasan kompleksitas Graph sudah rapi di catatan.',
+    log_type: 'check',
+    target_value: 1,
+    current_value: 1,
+    step_increment: null,
+    unit_label: null,
+    duration_seconds: null,
+    metric_value: 'Tuntas',
+    route_coords: null,
+    is_priority: false,
+    is_completed: true,
+    created_at: `${DEMO_TODAY}T06:45:00Z`,
+    updated_at: `${DEMO_TODAY}T07:45:00Z`,
+  },
+  {
+    id: 'demo-log-4',
+    user_id: DEMO_USER_ID,
+    point_id: 'demo-pt-sore',
+    template_id: null,
+    log_date: DEMO_TODAY,
+    time_slot: '16:45–17:10',
+    content: 'Jogging Kampus',
+    reflection_note: 'Pace stabil di lintasan taman kampus.',
+    log_type: 'cardio',
+    target_value: 5.0,
+    current_value: 3.42,
+    step_increment: null,
+    unit_label: 'km',
+    duration_seconds: 1270,
+    metric_value: '3.42 km • 6:11/km',
+    route_coords: CAMPUS_SIMULATION_LOOP.slice(0, 11),
+    is_priority: false,
+    is_completed: true,
+    created_at: `${DEMO_TODAY}T16:45:00Z`,
+    updated_at: `${DEMO_TODAY}T17:10:00Z`,
+  },
+  {
+    id: 'demo-log-5',
+    user_id: DEMO_USER_ID,
+    point_id: 'demo-pt-sore',
+    template_id: null,
+    log_date: DEMO_YESTERDAY,
+    time_slot: '17:00–17:28',
+    content: 'Lari Sore GOR',
+    reflection_note: 'Ritme napas jauh lebih tenang dibanding pekan lalu.',
+    log_type: 'cardio',
+    target_value: 5.0,
+    current_value: 4.5,
+    step_increment: null,
+    unit_label: 'km',
+    duration_seconds: 1650,
+    metric_value: '4.50 km • 6:07/km',
+    route_coords: CAMPUS_SIMULATION_LOOP.slice(0, 10),
+    is_priority: false,
+    is_completed: true,
+    created_at: `${DEMO_YESTERDAY}T17:00:00Z`,
+    updated_at: `${DEMO_YESTERDAY}T17:28:00Z`,
+  },
+  {
+    id: 'demo-log-6',
+    user_id: DEMO_USER_ID,
+    point_id: 'demo-pt-siang',
+    template_id: null,
+    log_date: DEMO_YESTERDAY,
+    time_slot: '12:30–13:20',
+    content: 'Fokus Praktikum Mobile',
+    reflection_note: 'FlatList dan External Style sudah berjalan mulus.',
+    log_type: 'timer',
+    target_value: 50,
+    current_value: 50,
+    step_increment: null,
+    unit_label: 'mnt',
+    duration_seconds: 3000,
+    metric_value: '50 mnt',
+    route_coords: null,
+    is_priority: false,
+    is_completed: true,
+    created_at: `${DEMO_YESTERDAY}T12:30:00Z`,
+    updated_at: `${DEMO_YESTERDAY}T13:20:00Z`,
+  },
+  {
+    id: 'demo-log-7',
+    user_id: DEMO_USER_ID,
+    point_id: 'demo-pt-sore',
+    template_id: null,
+    log_date: DEMO_LAST_WEEK,
+    time_slot: '16:50–17:25',
+    content: 'Jogging Pekan Lalu',
+    reflection_note: 'Menjaga konsistensi latihan sore.',
+    log_type: 'cardio',
+    target_value: 5.0,
+    current_value: 5.1,
+    step_increment: null,
+    unit_label: 'km',
+    duration_seconds: 1920,
+    metric_value: '5.10 km • 6:16/km',
+    route_coords: null,
+    is_priority: false,
+    is_completed: true,
+    created_at: `${DEMO_LAST_WEEK}T16:50:00Z`,
+    updated_at: `${DEMO_LAST_WEEK}T17:25:00Z`,
+  },
+  {
+    id: 'demo-log-8',
+    user_id: DEMO_USER_ID,
+    point_id: 'demo-pt-siang',
+    template_id: null,
+    log_date: DEMO_LAST_WEEK,
+    time_slot: '13:00–13:45',
+    content: 'Fokus Pemodelan ERD',
+    reflection_note: 'Relasi 4 tabel Supabase selesai dirancang.',
+    log_type: 'timer',
+    target_value: 45,
+    current_value: 45,
+    step_increment: null,
+    unit_label: 'mnt',
+    duration_seconds: 2700,
+    metric_value: '45 mnt',
+    route_coords: null,
+    is_priority: false,
+    is_completed: true,
+    created_at: `${DEMO_LAST_WEEK}T13:00:00Z`,
+    updated_at: `${DEMO_LAST_WEEK}T13:45:00Z`,
+  },
+];
+
+// ============================================================================
+// DATABASE ROW TYPES & HYDRATORS (SUPABASE POSTGRESQL)
+// ============================================================================
 
 interface DbProfileRow {
   id: string;
@@ -112,7 +363,11 @@ function hydrateTemplate(row: DbTemplateRow): RoutineTemplate {
   };
 }
 
-function hydrateLog(row: DbHabitLogRow, pointsMap: Map<string, Point>, explicitSlot?: string): HabitLog {
+function hydrateLog(
+  row: DbHabitLogRow,
+  pointsMap: Map<string, Point>,
+  explicitSlot?: string
+): HabitLog {
   const pt = pointsMap.get(row.point_id);
   const derivedSlot = explicitSlot || pt?.reminder_time || extractLocalHHMM(row.created_at);
 
@@ -144,7 +399,7 @@ function friendlyDbError(err: unknown, fallback: string): string {
   if (err && typeof err === 'object' && 'message' in err) {
     const msg = String((err as { message?: unknown }).message || '');
     if (msg.toLowerCase().includes('fetch') || msg.toLowerCase().includes('network')) {
-      return 'Koneksi ke server terputus. Periksa jaringan lalu ketuk Coba Lagi.';
+      return 'Koneksi ke server terputus. Beralih ke data lokal sementara.';
     }
     if (msg.length > 0 && msg.length < 140) return msg;
   }
@@ -155,6 +410,8 @@ interface HabitContextValue {
   todayDate: string;
   isLoading: boolean;
   isRefreshing: boolean;
+  isDemoMode: boolean;
+  isUsingDemoData: boolean;
   errorMessage: string | null;
   profile: Profile;
   points: Point[];
@@ -170,9 +427,13 @@ interface HabitContextValue {
   clearError: () => void;
   refreshData: () => Promise<void>;
   toggleLogCompleted: (logId: string) => Promise<void>;
+  toggleComplete: (logId: string) => Promise<void>;
   incrementQuantitativeLog: (logId: string) => Promise<void>;
+  incrementHabitValue: (logId: string) => Promise<void>;
   addHabitLog: (input: CreateHabitLogInput) => Promise<HabitLog | null>;
+  deleteHabitLog: (logId: string) => Promise<void>;
   updateReflectionNote: (logId: string, reflectionNote: string) => Promise<void>;
+  updateReflection: (logId: string, reflectionNote: string) => Promise<void>;
   recordFocusSession: (
     minutes: number,
     title: string,
@@ -211,23 +472,40 @@ function createFallbackProfile(userId: string, email: string, fullName?: string)
 }
 
 export function HabitProvider({ children }: { children: React.ReactNode }) {
-  const { user, session } = useAuth();
+  const { user, session, isDemoMode } = useAuth();
   const todayDate = getLocalDateString();
 
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isUsingDemoData, setIsUsingDemoData] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const [profile, setProfile] = useState<Profile>(
-    createFallbackProfile('', '', 'Mahasiswa')
-  );
+  const [profile, setProfile] = useState<Profile>(DEMO_PROFILE);
   const [points, setPoints] = useState<Point[]>([]);
   const [templates, setTemplates] = useState<RoutineTemplate[]>([]);
   const [logs, setLogs] = useState<HabitLog[]>([]);
 
+  const loadLocalDemoFallback = useCallback((notice?: string | null) => {
+    setIsUsingDemoData(true);
+    setProfile(DEMO_PROFILE);
+    setPoints(DEMO_POINTS);
+    setTemplates([]);
+    setLogs(DEMO_HABIT_LOGS);
+    setErrorMessage(notice ?? null);
+    setIsLoading(false);
+    setIsRefreshing(false);
+  }, []);
+
   const syncAllFromSupabase = useCallback(
     async (silent = false) => {
+      // 1. Jika pengguna memilih Mode Demo Lokal atau env Supabase belum dikonfigurasi
+      if (isDemoMode || !isSupabaseConfigured) {
+        loadLocalDemoFallback(null);
+        return;
+      }
+
       if (!user) {
+        setIsUsingDemoData(false);
         setPoints([]);
         setTemplates([]);
         setLogs([]);
@@ -246,7 +524,7 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const currentToday = getLocalDateString();
-        const todayWeekday = new Date().getDay(); // 0=Min .. 6=Sab
+        const todayWeekday = new Date().getDay();
 
         const [profileRes, pointsRes, templatesRes, logsRes] = await Promise.all([
           supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
@@ -326,10 +604,10 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
             log_date: currentToday,
             content: tpl.content,
             log_type: tpl.log_type,
-            target_value: tpl.target_value,
+            target_value: tpl.target_value ?? null,
             current_value: 0,
-            step_increment: tpl.step_increment,
-            unit_label: tpl.unit_label,
+            step_increment: tpl.step_increment ?? null,
+            unit_label: tpl.unit_label ?? null,
             metric_value:
               tpl.target_value && tpl.unit_label
                 ? `0 / ${tpl.target_value} ${tpl.unit_label}`
@@ -351,10 +629,21 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
+        setIsUsingDemoData(false);
         setPoints(nextPoints);
         setTemplates(nextTemplates);
         setLogs(nextLogs);
       } catch (err) {
+        // Fallback otomatis ke data demo lokal bila jaringan lab terputus saat fetch awal
+        if (points.length === 0 && logs.length === 0) {
+          loadLocalDemoFallback(
+            friendlyDbError(
+              err,
+              'Koneksi internet terputus. Menampilkan data demo lokal sementara.'
+            )
+          );
+          return;
+        }
         setErrorMessage(
           friendlyDbError(err, 'Gagal menyinkronkan data dari Supabase. Ketuk Coba Lagi.')
         );
@@ -363,25 +652,31 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         setIsRefreshing(false);
       }
     },
-    [user]
+    [isDemoMode, user, loadLocalDemoFallback, points.length, logs.length]
   );
 
-  // Sinkronisasi otomatis setiap kali sesi autentikasi berubah
   useEffect(() => {
-    if (session?.user) {
+    if (isDemoMode) {
+      loadLocalDemoFallback(null);
+    } else if (session?.user) {
       syncAllFromSupabase(false);
     } else {
+      setIsUsingDemoData(false);
       setPoints([]);
       setTemplates([]);
       setLogs([]);
       setErrorMessage(null);
       setIsLoading(false);
     }
-  }, [session?.user?.id, syncAllFromSupabase]);
+  }, [isDemoMode, session?.user?.id, loadLocalDemoFallback, syncAllFromSupabase]);
 
   const refreshData = useCallback(async () => {
+    if (isDemoMode) {
+      setErrorMessage(null);
+      return;
+    }
     await syncAllFromSupabase(true);
-  }, [syncAllFromSupabase]);
+  }, [isDemoMode, syncAllFromSupabase]);
 
   const clearError = useCallback(() => setErrorMessage(null), []);
 
@@ -402,7 +697,6 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
     return Math.round((sum / todayLogs.length) * 100);
   }, [todayLogs]);
 
-  // Statistik agregat 100% dari data asli habit_logs
   const stats = useMemo(() => {
     const uniqueDays = new Set(
       logs.filter((l) => l.is_completed || l.current_value > 0).map((l) => l.log_date)
@@ -458,21 +752,26 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         )
       );
 
-      const { error } = await supabase
-        .from('habit_logs')
-        .update({
-          is_completed: nextCompleted,
-          current_value: nextCurrent,
-          metric_value: nextMetric,
-        })
-        .eq('id', logId);
+      if (isUsingDemoData || !user) return;
 
-      if (error) {
+      try {
+        const { error } = await supabase
+          .from('habit_logs')
+          .update({
+            is_completed: nextCompleted,
+            current_value: nextCurrent,
+            metric_value: nextMetric,
+          })
+          .eq('id', logId)
+          .eq('user_id', user.id);
+
+        if (error) throw error;
+      } catch (err) {
         setLogs(prevSnapshot);
-        setErrorMessage(friendlyDbError(error, 'Gagal memperbarui status kebiasaan.'));
+        setErrorMessage(friendlyDbError(err, 'Gagal memperbarui status kebiasaan.'));
       }
     },
-    [logs]
+    [logs, isUsingDemoData, user]
   );
 
   const incrementQuantitativeLog = useCallback(
@@ -501,27 +800,30 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         )
       );
 
-      const { error } = await supabase
-        .from('habit_logs')
-        .update({
-          current_value: nextVal,
-          is_completed: nextCompleted,
-          metric_value: nextMetric,
-        })
-        .eq('id', logId);
+      if (isUsingDemoData || !user) return;
 
-      if (error) {
+      try {
+        const { error } = await supabase
+          .from('habit_logs')
+          .update({
+            current_value: nextVal,
+            is_completed: nextCompleted,
+            metric_value: nextMetric,
+          })
+          .eq('id', logId)
+          .eq('user_id', user.id);
+
+        if (error) throw error;
+      } catch (err) {
         setLogs(prevSnapshot);
-        setErrorMessage(friendlyDbError(error, 'Gagal memperbarui progres kuantitatif.'));
+        setErrorMessage(friendlyDbError(err, 'Gagal memperbarui progres kuantitatif.'));
       }
     },
-    [logs]
+    [logs, isUsingDemoData, user]
   );
 
   const addHabitLog = useCallback(
     async (input: CreateHabitLogInput): Promise<HabitLog | null> => {
-      if (!user) return null;
-
       const currentToday = getLocalDateString();
       const targetPointId = input.point_id || points[0]?.id;
       if (!targetPointId) {
@@ -529,10 +831,75 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         return null;
       }
 
+      const resolvedMetric =
+        input.target_value && input.unit_label
+          ? `0 / ${input.target_value} ${input.unit_label}`
+          : 'Terjadwal';
+
+      // Jalur lokal (Mode Demo / Offline)
+      if (isUsingDemoData || !user) {
+        const nowIso = new Date().toISOString();
+        let templateId: string | null = null;
+
+        if (input.recurrence_days && input.recurrence_days.length > 0) {
+          const localTpl: RoutineTemplate = {
+            id: `demo-tpl-${Date.now()}`,
+            user_id: DEMO_USER_ID,
+            point_id: targetPointId,
+            content: input.content.trim(),
+            log_type: input.log_type,
+            target_value: input.target_value ?? null,
+            step_increment: input.step_increment ?? null,
+            unit_label: input.unit_label ?? null,
+            recurrence_days: input.recurrence_days,
+            is_priority: Boolean(input.is_priority),
+            is_active: true,
+            created_at: nowIso,
+          };
+          templateId = localTpl.id;
+          setTemplates((prev) => [localTpl, ...prev]);
+        }
+
+        const localLog: HabitLog = {
+          id: `demo-log-${Date.now()}`,
+          user_id: DEMO_USER_ID,
+          point_id: targetPointId,
+          template_id: templateId,
+          log_date: currentToday,
+          time_slot:
+            input.time_slot?.trim() ||
+            points.find((p) => p.id === targetPointId)?.reminder_time ||
+            '09:00',
+          content: input.content.trim(),
+          reflection_note: input.reflection_note?.trim() || null,
+          log_type: input.log_type,
+          target_value: input.target_value ?? (input.log_type === 'check' ? 1 : null),
+          current_value: 0,
+          step_increment: input.step_increment ?? null,
+          unit_label: input.unit_label ?? null,
+          duration_seconds: null,
+          metric_value: resolvedMetric,
+          route_coords: null,
+          is_priority: Boolean(input.is_priority),
+          is_completed: false,
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+
+        setLogs((prev) => {
+          const cleared = input.is_priority
+            ? prev.map((item) =>
+                item.log_date === currentToday ? { ...item, is_priority: false } : item
+              )
+            : prev;
+          return [localLog, ...cleared];
+        });
+        return localLog;
+      }
+
       try {
         let createdTemplateId: string | null = null;
 
-        // 1. Jika berulang pada hari tertentu, simpan ke routine_templates
         if (input.recurrence_days && input.recurrence_days.length > 0) {
           const { data: tplData, error: tplErr } = await supabase
             .from('routine_templates')
@@ -559,7 +926,6 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        // 2. Jika ditandai sebagai Prioritas Hari Ini, bersihkan bendera prioritas lain hari ini
         if (input.is_priority) {
           await supabase
             .from('habit_logs')
@@ -568,11 +934,6 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
             .eq('log_date', currentToday)
             .eq('is_priority', true);
         }
-
-        const resolvedMetric =
-          input.target_value && input.unit_label
-            ? `0 / ${input.target_value} ${input.unit_label}`
-            : 'Terjadwal';
 
         const { data: logData, error: logErr } = await supabase
           .from('habit_logs')
@@ -619,7 +980,30 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         return null;
       }
     },
-    [user, points]
+    [isUsingDemoData, user, points]
+  );
+
+  const deleteHabitLog = useCallback(
+    async (logId: string) => {
+      const prevSnapshot = logs;
+      setLogs((prev) => prev.filter((item) => item.id !== logId));
+
+      if (isUsingDemoData || !user) return;
+
+      try {
+        const { error } = await supabase
+          .from('habit_logs')
+          .delete()
+          .eq('id', logId)
+          .eq('user_id', user.id);
+
+        if (error) throw error;
+      } catch (err) {
+        setLogs(prevSnapshot);
+        setErrorMessage(friendlyDbError(err, 'Gagal menghapus catatan kebiasaan.'));
+      }
+    },
+    [logs, isUsingDemoData, user]
   );
 
   const updateReflectionNote = useCallback(
@@ -631,17 +1015,22 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         prev.map((l) => (l.id === logId ? { ...l, reflection_note: cleaned } : l))
       );
 
-      const { error } = await supabase
-        .from('habit_logs')
-        .update({ reflection_note: cleaned })
-        .eq('id', logId);
+      if (isUsingDemoData || !user) return;
 
-      if (error) {
+      try {
+        const { error } = await supabase
+          .from('habit_logs')
+          .update({ reflection_note: cleaned })
+          .eq('id', logId)
+          .eq('user_id', user.id);
+
+        if (error) throw error;
+      } catch (err) {
         setLogs(prevSnapshot);
-        setErrorMessage(friendlyDbError(error, 'Gagal menyimpan catatan refleksi.'));
+        setErrorMessage(friendlyDbError(err, 'Gagal menyimpan catatan refleksi.'));
       }
     },
-    [logs]
+    [logs, isUsingDemoData, user]
   );
 
   const recordFocusSession = useCallback(
@@ -651,12 +1040,65 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       pointId?: string,
       logId?: string
     ): Promise<HabitLog | null> => {
-      if (!user) return null;
-
       const safeMinutes = Math.max(1, Math.round(minutes));
       const addedSeconds = safeMinutes * 60;
       const pointsMap = new Map<string, Point>(points.map((pt) => [pt.id, pt]));
       const existing = logId ? logs.find((item) => item.id === logId) : undefined;
+      const resolvedPointId =
+        pointId && pointsMap.has(pointId)
+          ? pointId
+          : points.find((pt) => pt.title.toLowerCase().includes('siang'))?.id ||
+            points[0]?.id;
+
+      if (!resolvedPointId) return null;
+
+      // Jalur lokal (Mode Demo / Offline)
+      if (isUsingDemoData || !user) {
+        const nowIso = new Date().toISOString();
+        if (existing) {
+          const nextDuration = (existing.duration_seconds ?? 0) + addedSeconds;
+          const updated: HabitLog = {
+            ...existing,
+            current_value: existing.target_value
+              ? Math.min(existing.target_value, existing.current_value + safeMinutes)
+              : safeMinutes,
+            duration_seconds: nextDuration,
+            metric_value: `${Math.round(nextDuration / 60)} mnt`,
+            reflection_note:
+              existing.reflection_note ||
+              `Sesi fokus selesai selama ${safeMinutes} menit tanpa distraksi.`,
+            is_completed: true,
+            updated_at: nowIso,
+          };
+          setLogs((prev) => prev.map((item) => (item.id === existing.id ? updated : item)));
+          return updated;
+        }
+
+        const created: HabitLog = {
+          id: `demo-focus-${Date.now()}`,
+          user_id: DEMO_USER_ID,
+          point_id: resolvedPointId,
+          template_id: null,
+          log_date: getLocalDateString(),
+          time_slot: '14:00',
+          content: title.trim() || 'Sesi Fokus Belajar',
+          reflection_note: `Sesi fokus selesai selama ${safeMinutes} menit tanpa distraksi.`,
+          log_type: 'timer',
+          target_value: safeMinutes,
+          current_value: safeMinutes,
+          step_increment: null,
+          unit_label: 'mnt',
+          duration_seconds: addedSeconds,
+          metric_value: `${safeMinutes} mnt`,
+          route_coords: null,
+          is_priority: false,
+          is_completed: true,
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+        setLogs((prev) => [created, ...prev]);
+        return created;
+      }
 
       try {
         if (existing) {
@@ -679,6 +1121,7 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
               is_completed: true,
             })
             .eq('id', existing.id)
+            .eq('user_id', user.id)
             .select('*')
             .single();
 
@@ -687,14 +1130,6 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
           setLogs((prev) => prev.map((item) => (item.id === existing.id ? updated : item)));
           return updated;
         }
-
-        const resolvedPointId =
-          pointId && pointsMap.has(pointId)
-            ? pointId
-            : points.find((pt) => pt.title.toLowerCase().includes('siang'))?.id ||
-              points[0]?.id;
-
-        if (!resolvedPointId) return null;
 
         const { data, error } = await supabase
           .from('habit_logs')
@@ -725,7 +1160,7 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         return null;
       }
     },
-    [user, points, logs]
+    [isUsingDemoData, user, points, logs]
   );
 
   const recordCardioSession = useCallback(
@@ -736,8 +1171,6 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       routeCoords?: RouteCoord[],
       logId?: string
     ): Promise<HabitLog | null> => {
-      if (!user) return null;
-
       const safeDist = Number(Math.max(0, distanceKm).toFixed(2));
       const safeDur = Math.max(1, Math.round(durationSeconds));
       const paceSec = safeDist >= 0.01 ? Math.round(safeDur / safeDist) : 0;
@@ -750,6 +1183,57 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
 
       const pointsMap = new Map<string, Point>(points.map((pt) => [pt.id, pt]));
       const existing = logId ? logs.find((item) => item.id === logId) : undefined;
+      const resolvedPointId =
+        points.find(
+          (pt) =>
+            pt.title.toLowerCase().includes('sore') ||
+            pt.title.toLowerCase().includes('olahraga')
+        )?.id || points[0]?.id;
+
+      if (!resolvedPointId) return null;
+
+      // Jalur lokal (Mode Demo / Offline)
+      if (isUsingDemoData || !user) {
+        const nowIso = new Date().toISOString();
+        if (existing) {
+          const updated: HabitLog = {
+            ...existing,
+            current_value: safeDist,
+            duration_seconds: safeDur,
+            metric_value: metricValue,
+            route_coords: resolvedRoute ?? existing.route_coords,
+            is_completed: true,
+            updated_at: nowIso,
+          };
+          setLogs((prev) => prev.map((item) => (item.id === existing.id ? updated : item)));
+          return updated;
+        }
+
+        const created: HabitLog = {
+          id: `demo-cardio-${Date.now()}`,
+          user_id: DEMO_USER_ID,
+          point_id: resolvedPointId,
+          template_id: null,
+          log_date: getLocalDateString(),
+          time_slot: '17:00',
+          content: title.trim() || 'Jogging Kampus',
+          reflection_note: 'Direkam melalui pelacak kardio Strava-Lite.',
+          log_type: 'cardio',
+          target_value: 5,
+          current_value: safeDist,
+          step_increment: null,
+          unit_label: 'km',
+          duration_seconds: safeDur,
+          metric_value: metricValue,
+          route_coords: resolvedRoute,
+          is_priority: false,
+          is_completed: true,
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+        setLogs((prev) => [created, ...prev]);
+        return created;
+      }
 
       try {
         if (existing) {
@@ -763,6 +1247,7 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
               is_completed: true,
             })
             .eq('id', existing.id)
+            .eq('user_id', user.id)
             .select('*')
             .single();
 
@@ -771,15 +1256,6 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
           setLogs((prev) => prev.map((item) => (item.id === existing.id ? updated : item)));
           return updated;
         }
-
-        const resolvedPointId =
-          points.find(
-            (pt) =>
-              pt.title.toLowerCase().includes('sore') ||
-              pt.title.toLowerCase().includes('olahraga')
-          )?.id || points[0]?.id;
-
-        if (!resolvedPointId) return null;
 
         const { data, error } = await supabase
           .from('habit_logs')
@@ -811,7 +1287,7 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         return null;
       }
     },
-    [user, points, logs]
+    [isUsingDemoData, user, points, logs]
   );
 
   const togglePointReminder = useCallback(
@@ -828,17 +1304,22 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         )
       );
 
-      const { error } = await supabase
-        .from('points')
-        .update({ reminder_enabled: nextEnabled })
-        .eq('id', pointId);
+      if (isUsingDemoData || !user) return;
 
-      if (error) {
+      try {
+        const { error } = await supabase
+          .from('points')
+          .update({ reminder_enabled: nextEnabled })
+          .eq('id', pointId)
+          .eq('user_id', user.id);
+
+        if (error) throw error;
+      } catch (err) {
         setPoints(prevPoints);
-        setErrorMessage(friendlyDbError(error, 'Gagal memperbarui status pengingat.'));
+        setErrorMessage(friendlyDbError(err, 'Gagal memperbarui status pengingat.'));
       }
     },
-    [points]
+    [points, isUsingDemoData, user]
   );
 
   const updatePointReminderTime = useCallback(
@@ -850,51 +1331,71 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         prev.map((pt) => (pt.id === pointId ? { ...pt, reminder_time: cleanTime } : pt))
       );
 
-      const { error } = await supabase
-        .from('points')
-        .update({ reminder_time: `${cleanTime}:00` })
-        .eq('id', pointId);
+      if (isUsingDemoData || !user) return;
 
-      if (error) {
+      try {
+        const { error } = await supabase
+          .from('points')
+          .update({ reminder_time: `${cleanTime}:00` })
+          .eq('id', pointId)
+          .eq('user_id', user.id);
+
+        if (error) throw error;
+      } catch (err) {
         setPoints(prevPoints);
-        setErrorMessage(friendlyDbError(error, 'Gagal menyimpan jam pengingat.'));
+        setErrorMessage(friendlyDbError(err, 'Gagal menyimpan jam pengingat.'));
       }
     },
-    [points]
+    [points, isUsingDemoData, user]
   );
 
   const addPoint = useCallback(
     async (title: string, reminderTime = '19:00') => {
-      if (!user) return;
       const trimmed = title.trim();
       if (!trimmed) return;
 
       const cleanTime = formatTimeShort(reminderTime) || '19:00';
       const nextOrder = points.reduce((max, pt) => Math.max(max, pt.sort_order), 0) + 1;
 
-      const { data, error } = await supabase
-        .from('points')
-        .insert({
-          user_id: user.id,
+      if (isUsingDemoData || !user) {
+        const localPoint: Point = {
+          id: `demo-pt-${Date.now()}`,
+          user_id: DEMO_USER_ID,
           title: trimmed,
           accent_color: '#122B55',
           sort_order: nextOrder,
-          reminder_time: `${cleanTime}:00`,
+          reminder_time: cleanTime,
           reminder_enabled: true,
-        })
-        .select('*')
-        .single();
-
-      if (error) {
-        setErrorMessage(friendlyDbError(error, 'Gagal menambahkan Titik Rutinitas baru.'));
+          created_at: new Date().toISOString(),
+        };
+        setPoints((prev) => [...prev, localPoint]);
         return;
       }
 
-      if (data) {
-        setPoints((prev) => [...prev, hydratePoint(data as DbPointRow)]);
+      try {
+        const { data, error } = await supabase
+          .from('points')
+          .insert({
+            user_id: user.id,
+            title: trimmed,
+            accent_color: '#122B55',
+            sort_order: nextOrder,
+            reminder_time: `${cleanTime}:00`,
+            reminder_enabled: true,
+          })
+          .select('*')
+          .single();
+
+        if (error) throw error;
+
+        if (data) {
+          setPoints((prev) => [...prev, hydratePoint(data as DbPointRow)]);
+        }
+      } catch (err) {
+        setErrorMessage(friendlyDbError(err, 'Gagal menambahkan Titik Rutinitas baru.'));
       }
     },
-    [user, points]
+    [isUsingDemoData, user, points]
   );
 
   const updatePointTitle = useCallback(
@@ -907,17 +1408,22 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         prev.map((pt) => (pt.id === pointId ? { ...pt, title: trimmed } : pt))
       );
 
-      const { error } = await supabase
-        .from('points')
-        .update({ title: trimmed })
-        .eq('id', pointId);
+      if (isUsingDemoData || !user) return;
 
-      if (error) {
+      try {
+        const { error } = await supabase
+          .from('points')
+          .update({ title: trimmed })
+          .eq('id', pointId)
+          .eq('user_id', user.id);
+
+        if (error) throw error;
+      } catch (err) {
         setPoints(prevPoints);
-        setErrorMessage(friendlyDbError(error, 'Gagal mengubah nama Titik Rutinitas.'));
+        setErrorMessage(friendlyDbError(err, 'Gagal mengubah nama Titik Rutinitas.'));
       }
     },
-    [points]
+    [points, isUsingDemoData, user]
   );
 
   const deletePoint = useCallback(
@@ -932,19 +1438,27 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       setLogs((prev) => prev.filter((l) => l.point_id !== pointId));
       setTemplates((prev) => prev.filter((t) => t.point_id !== pointId));
 
-      const { error } = await supabase.from('points').delete().eq('id', pointId);
-      if (error) {
+      if (isUsingDemoData || !user) return;
+
+      try {
+        const { error } = await supabase
+          .from('points')
+          .delete()
+          .eq('id', pointId)
+          .eq('user_id', user.id);
+
+        if (error) throw error;
+      } catch (err) {
         setPoints(prevPoints);
         setLogs(prevLogs);
         setTemplates(prevTemplates);
-        setErrorMessage(friendlyDbError(error, 'Gagal menghapus Titik Rutinitas.'));
+        setErrorMessage(friendlyDbError(err, 'Gagal menghapus Titik Rutinitas.'));
       }
     },
-    [points, logs, templates]
+    [points, logs, templates, isUsingDemoData, user]
   );
 
   const toggleExamMode = useCallback(async () => {
-    if (!user) return;
     const nextExamMode = !profile.exam_mode;
     const prevProfile = profile;
 
@@ -954,16 +1468,20 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       updated_at: new Date().toISOString(),
     }));
 
-    const { error } = await supabase
-      .from('profiles')
-      .update({ exam_mode: nextExamMode })
-      .eq('id', user.id);
+    if (isUsingDemoData || !user) return;
 
-    if (error) {
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ exam_mode: nextExamMode })
+        .eq('id', user.id);
+
+      if (error) throw error;
+    } catch (err) {
       setProfile(prevProfile);
-      setErrorMessage(friendlyDbError(error, 'Gagal memperbarui Mode Pekan Ujian.'));
+      setErrorMessage(friendlyDbError(err, 'Gagal memperbarui Mode Pekan Ujian.'));
     }
-  }, [user, profile]);
+  }, [isUsingDemoData, user, profile]);
 
   const getPointTitle = useCallback(
     (pointId: string) => {
@@ -1020,6 +1538,8 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       todayDate,
       isLoading,
       isRefreshing,
+      isDemoMode,
+      isUsingDemoData,
       errorMessage,
       profile,
       points,
@@ -1031,9 +1551,13 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       clearError,
       refreshData,
       toggleLogCompleted,
+      toggleComplete: toggleLogCompleted,
       incrementQuantitativeLog,
+      incrementHabitValue: incrementQuantitativeLog,
       addHabitLog,
+      deleteHabitLog,
       updateReflectionNote,
+      updateReflection: updateReflectionNote,
       recordFocusSession,
       recordCardioSession,
       togglePointReminder,
@@ -1049,6 +1573,8 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       todayDate,
       isLoading,
       isRefreshing,
+      isDemoMode,
+      isUsingDemoData,
       errorMessage,
       profile,
       points,
@@ -1062,6 +1588,7 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       toggleLogCompleted,
       incrementQuantitativeLog,
       addHabitLog,
+      deleteHabitLog,
       updateReflectionNote,
       recordFocusSession,
       recordCardioSession,
@@ -1086,3 +1613,5 @@ export function useHabits() {
   }
   return ctx;
 }
+
+export const useHabit = useHabits;

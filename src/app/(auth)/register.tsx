@@ -27,29 +27,30 @@ export default function RegisterScreen() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   const handleRegister = async () => {
-    if (isSubmitting) return;
-    if (!fullName.trim() || !email.trim() || password.trim().length < 6) {
+    if (isLoading) return;
+    const trimmedEmail = email.trim();
+    if (!fullName.trim() || !trimmedEmail || password.trim().length < 6) {
       setErrorMsg('Lengkapi nama lengkap, email valid, dan kata sandi minimal 6 karakter.');
       return;
     }
 
     setErrorMsg(null);
     setInfoMsg(null);
-    setIsSubmitting(true);
+    setIsLoading(true);
 
     const { error, needsEmailConfirmation } = await signUp(
-      fullName,
-      email,
+      fullName.trim(),
+      trimmedEmail,
       password,
-      majorSemester
+      majorSemester.trim()
     );
 
-    setIsSubmitting(false);
+    setIsLoading(false);
 
     if (error) {
       setErrorMsg(error);
@@ -106,7 +107,7 @@ export default function RegisterScreen() {
                 onBlur={() => setFocusedField(null)}
                 placeholder="Pratama Rizqi"
                 placeholderTextColor={colors.textSecondary}
-                editable={!isSubmitting}
+                editable={!isLoading}
                 style={[
                   styles.input,
                   focusedField === 'name' && styles.inputFocused,
@@ -123,7 +124,7 @@ export default function RegisterScreen() {
                 onBlur={() => setFocusedField(null)}
                 placeholder="Informatika • Semester 5"
                 placeholderTextColor={colors.textSecondary}
-                editable={!isSubmitting}
+                editable={!isLoading}
                 style={[
                   styles.input,
                   focusedField === 'major' && styles.inputFocused,
@@ -143,7 +144,7 @@ export default function RegisterScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
-                editable={!isSubmitting}
+                editable={!isLoading}
                 style={[
                   styles.input,
                   focusedField === 'email' && styles.inputFocused,
@@ -168,7 +169,7 @@ export default function RegisterScreen() {
                   placeholderTextColor={colors.textSecondary}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
-                  editable={!isSubmitting}
+                  editable={!isLoading}
                   onSubmitEditing={handleRegister}
                   style={styles.passwordInput}
                 />
@@ -203,17 +204,17 @@ export default function RegisterScreen() {
 
             <Pressable
               onPress={handleRegister}
-              disabled={isSubmitting}
+              disabled={isLoading}
               accessibilityRole="button"
               accessibilityLabel="Daftar akun baru"
               style={({ pressed }) => [
                 styles.primaryButton,
                 shadows.primaryButton,
-                isSubmitting && styles.buttonDisabled,
+                isLoading && styles.buttonDisabled,
                 pressed && styles.primaryButtonPressed,
               ]}
             >
-              {isSubmitting ? (
+              {isLoading ? (
                 <ActivityIndicator size="small" color={colors.white} />
               ) : (
                 <Text style={styles.primaryButtonText}>Daftar</Text>

@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, fonts, radius, spacing, tabularNums } from '../../constants/theme';
+import { colors, fonts, radius, shadows, spacing, tabularNums } from '../../constants/theme';
 import { useHabits } from '../../store/HabitContext';
 
 const QUICK_TIMES = ['06:30', '08:00', '12:15', '16:45', '19:30', '21:30'];
@@ -33,6 +33,16 @@ export default function ReminderSettingsModal() {
   const { points, togglePointReminder, updatePointReminderTime } = useHabits();
   const [expandedPointId, setExpandedPointId] = useState<string | null>(points[0]?.id ?? null);
 
+  const handleDismissModal = () => {
+    if (router.canDismiss()) {
+      router.dismiss();
+    } else if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)');
+    }
+  };
+
   const handleAdjustTime = (pointId: string, current: string | null, delta: number) => {
     if (Platform.OS !== 'web') {
       Haptics.selectionAsync().catch(() => {});
@@ -48,7 +58,7 @@ export default function ReminderSettingsModal() {
           <Text style={styles.headerTitle}>Pengingat Blok Waktu</Text>
         </View>
         <Pressable
-          onPress={() => router.back()}
+          onPress={handleDismissModal}
           style={styles.closeBtn}
           accessibilityRole="button"
           accessibilityLabel="Tutup pengaturan pengingat"
@@ -162,6 +172,21 @@ export default function ReminderSettingsModal() {
           })}
         </View>
       </ScrollView>
+
+      <View style={styles.footer}>
+        <Pressable
+          onPress={handleDismissModal}
+          accessibilityRole="button"
+          accessibilityLabel="Selesai mengatur pengingat"
+          style={({ pressed }) => [
+            styles.doneBtn,
+            shadows.primaryButton,
+            { opacity: pressed ? 0.9 : 1 },
+          ]}
+        >
+          <Text style={styles.doneBtnText}>Selesai</Text>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
@@ -319,6 +344,24 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   timePresetTextActive: {
+    color: colors.white,
+  },
+  footer: {
+    paddingHorizontal: spacing.screen,
+    paddingVertical: spacing.base,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  doneBtn: {
+    height: 52,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  doneBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 15,
     color: colors.white,
   },
 });

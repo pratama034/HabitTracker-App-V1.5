@@ -5,17 +5,17 @@ import { colors } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 
 export default function EntryIndex() {
-  const { session, isAuthLoading } = useAuth();
+  const { user, isDemoMode, isLoading } = useAuth();
 
-  if (isAuthLoading) {
+  if (isLoading) {
     return (
       <View style={styles.container}>
-        <ActivityIndicator size="small" color={colors.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
 
-  return <Redirect href={session ? '/(tabs)' : '/(auth)/login'} />;
+  return <Redirect href={user || isDemoMode ? '/(tabs)' : '/(auth)/login'} />;
 }
 
 const styles = StyleSheet.create({

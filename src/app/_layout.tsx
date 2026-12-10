@@ -10,28 +10,38 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors } from '../constants/theme';
 import { AuthProvider, useAuth } from '../context/AuthContext';
-import { HabitProvider } from '../store/HabitContext';
+import { HabitProvider, useHabit } from '../store/HabitContext';
 
 function AuthGuardedStack() {
-  const { session, isAuthLoading } = useAuth();
+  const { user, isLoading } = useAuth();
+  const { isDemoMode } = useHabit();
   const segments = useSegments();
   const router = useRouter();
 
   useEffect(() => {
-    if (isAuthLoading) return;
+    if (isLoading) return;
 
-    const firstSegment = segments[0];
-    const inAuthGroup = firstSegment === '(auth)';
+    const inAuthGroup = segments[0] === '(auth)';
 
-    if (!session && !inAuthGroup) {
+    if (!user && !isDemoMode && !inAuthGroup) {
       router.replace('/(auth)/login');
-    } else if (session && inAuthGroup) {
+    } else if ((user || isDemoMode) && inAuthGroup) {
       router.replace('/(tabs)');
     }
-  }, [session, isAuthLoading, segments, router]);
+  }, [user, isDemoMode, isLoading, segments, router]);
+
+  // Cegah layout flicker selama rehidrasi sesi dari Expo SecureStore berlangsung
+  if (isLoading) {
+    return (
+      <View style={styles.authLoader}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
 
   return (
     <Stack
@@ -43,6 +53,13 @@ function AuthGuardedStack() {
       <Stack.Screen name="index" />
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen
+        name="habit/[id]"
+        options={{
+          title: 'Detail Kebiasaan',
+          headerShown: false,
+        }}
+      />
       <Stack.Screen
         name="session"
         options={{
@@ -79,3 +96,12 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  authLoader: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
+  },
+});
